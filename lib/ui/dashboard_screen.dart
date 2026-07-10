@@ -1,8 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../core/compose_runner_service.dart';
 import '../core/storage_service.dart';
 import '../models/project.dart';
 import 'project_details_screen.dart';
+
+typedef ProjectStatusInfo = ({bool hasRunning, int runningCount, int totalCount});
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -13,8 +16,10 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final StorageService _storageService = StorageService();
+  final ComposeRunnerService _runnerService = ComposeRunnerService();
   List<Project> _projects = [];
   bool _isLoading = true;
+  final Map<String, ProjectStatusInfo> _projectStatus = {};
 
   @override
   void initState() {
@@ -29,6 +34,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _projects = projects;
         _isLoading = false;
+      });
+      _checkStatuses();
+    }
+  }
+
+  Future<void> _checkStatuses() async {
+    for (final project in _projects) {
+      _runnerService.ps(project).then((res) {
+        if (mounted) {
+          final hasRunning = res.containers.any((c) => c.isRunning);
+          final totalCount = res.containers.length;
+          final runningCount = res.containers.where((c) => c.isRunning).length;
+          setState(() {
+            _projectStatus[project.id] = (
+              hasRunning: hasRunning,
+              runningCount: runningCount,
+              totalCount: totalCount,
+            );
+          });
+        }
       });
     }
   }
@@ -128,7 +153,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           IconButton(
             onPressed: _loadProjects,
             icon: const Icon(Icons.refresh),
-            tooltip: 'Recargar lista',
+            tooltip: 'Recargar lista y comprobar estados',
           ),
           const SizedBox(width: 8),
         ],
@@ -187,7 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: const EdgeInsets.all(24),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 380,
-        mainAxisExtent: 155,
+        mainAxisExtent: 160,
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
       ),
@@ -201,24 +226,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildProjectCard(Project project) {
     final isDocker = project.engine.toLowerCase() == 'docker';
+    final status = _projectStatus[project.id];
+    final hasRunning = status?.hasRunning ?? false;
+    final runningCount = status?.runningCount ?? 0;
+    final totalCount = status?.totalCount ?? 0;
 
     return Card(
-      elevation: 2,
+      elevation: hasRunning ? 5 : 2,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Colors.white12, width: 1),
+        side: BorderSide(
+          color: hasRunning
+              ? const Color(0xFF00E676).withValues(alpha: 0.6)
+              : Colors.white12,
+          width: hasRunning ? 1.5 : 1,
+        ),
       ),
       child: InkWell(
-        onTap: () {
-          Navigator.push(
+        onTap: () async {
+          await Navigator.push(
             context,
             MaterialPageRoute(
               builder: (context) => ProjectDetailsScreen(project: project),
             ),
           );
+          _checkStatuses();
         },
-        child: Padding(
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: hasRunning
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      const Color(0xFF00E676).withValues(alpha: 0.08),
+                      Colors.transparent,
+                    ],
+                  )
+                : null,
+          ),
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,23 +273,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // Cabecera: Estado, Motor y Menú
               Row(
                 children: [
-                  // Indicador de estado estático (círculo gris)
+                  // Indicador de estado dinámico
                   Tooltip(
-                    message: 'Estado: Desconocido (Estático)',
+                    message: status == null
+                        ? 'Estado: Consultando contenedores...'
+                        : (hasRunning
+                            ? 'Estado: En ejecución ($runningCount/$totalCount servicios activos)'
+                            : 'Estado: Detenido ($runningCount/$totalCount servicios activos)'),
                     child: Container(
                       width: 12,
                       height: 12,
                       decoration: BoxDecoration(
-                        color: Colors.grey[600],
+                        color: status == null
+                            ? Colors.grey[700]
+                            : (hasRunning
+                                ? const Color(0xFF00E676)
+                                : Colors.grey[600]),
                         shape: BoxShape.circle,
+                        boxShadow: hasRunning
+                            ? [
+                                BoxShadow(
+                                  color: const Color(0xFF00E676).withValues(alpha: 0.6),
+                                  blurRadius: 8,
+                                ),
+                              ]
+                            : null,
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   // Badge del motor
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: isDocker
                           ? Colors.blueAccent.withValues(alpha: 0.15)
@@ -260,9 +322,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         Icon(
                           isDocker ? Icons.directions_boat : Icons.pets,
                           size: 14,
-                          color: isDocker
-                              ? Colors.blueAccent
-                              : Colors.purpleAccent,
+                          color: isDocker ? Colors.blueAccent : Colors.purpleAccent,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -270,19 +330,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: isDocker
-                                ? Colors.blueAccent
-                                : Colors.purpleAccent,
+                            color: isDocker ? Colors.blueAccent : Colors.purpleAccent,
                           ),
                         ),
                       ],
                     ),
                   ),
+                  // Badge de estado de ejecución si hay servicios activos
+                  if (hasRunning) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00E676).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFF00E676).withValues(alpha: 0.5)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_outline,
+                            size: 13,
+                            color: Color(0xFF00E676),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$runningCount UP',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF00E676),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const Spacer(),
-                  // Menú para eliminar del listado si se desea testear
+                  // Menú de opciones
                   PopupMenuButton<String>(
-                    icon:
-                        const Icon(Icons.more_vert, size: 20, color: Colors.grey),
+                    icon: const Icon(Icons.more_vert, size: 20, color: Colors.grey),
                     tooltip: 'Opciones',
                     onSelected: (value) {
                       if (value == 'delete') {
@@ -309,7 +397,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
               const Spacer(),
-              // Nombre del proyecto (carpeta madre)
+              // Nombre del proyecto
               Text(
                 project.name,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -338,3 +426,4 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
+
