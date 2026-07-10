@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../core/storage_service.dart';
 import '../models/project.dart';
+import 'project_details_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -203,124 +204,135 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Card(
       elevation: 2,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: Colors.white12, width: 1),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Cabecera: Estado, Motor y Menú
-            Row(
-              children: [
-                // Indicador de estado estático (círculo gris)
-                Tooltip(
-                  message: 'Estado: Desconocido (Estático)',
-                  child: Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[600],
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Badge del motor
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isDocker
-                        ? Colors.blueAccent.withValues(alpha: 0.15)
-                        : Colors.purpleAccent.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: isDocker
-                          ? Colors.blueAccent.withValues(alpha: 0.5)
-                          : Colors.purpleAccent.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isDocker ? Icons.directions_boat : Icons.pets,
-                        size: 14,
-                        color: isDocker
-                            ? Colors.blueAccent
-                            : Colors.purpleAccent,
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ProjectDetailsScreen(project: project),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Cabecera: Estado, Motor y Menú
+              Row(
+                children: [
+                  // Indicador de estado estático (círculo gris)
+                  Tooltip(
+                    message: 'Estado: Desconocido (Estático)',
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[600],
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        project.engine.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Badge del motor
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isDocker
+                          ? Colors.blueAccent.withValues(alpha: 0.15)
+                          : Colors.purpleAccent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isDocker
+                            ? Colors.blueAccent.withValues(alpha: 0.5)
+                            : Colors.purpleAccent.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isDocker ? Icons.directions_boat : Icons.pets,
+                          size: 14,
                           color: isDocker
                               ? Colors.blueAccent
                               : Colors.purpleAccent,
                         ),
+                        const SizedBox(width: 4),
+                        Text(
+                          project.engine.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isDocker
+                                ? Colors.blueAccent
+                                : Colors.purpleAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  // Menú para eliminar del listado si se desea testear
+                  PopupMenuButton<String>(
+                    icon:
+                        const Icon(Icons.more_vert, size: 20, color: Colors.grey),
+                    tooltip: 'Opciones',
+                    onSelected: (value) {
+                      if (value == 'delete') {
+                        _deleteProject(project);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: Colors.redAccent,
+                            ),
+                            SizedBox(width: 8),
+                            Text('Eliminar del listado'),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const Spacer(),
-                // Menú para eliminar del listado si se desea testear
-                PopupMenuButton<String>(
-                  icon:
-                      const Icon(Icons.more_vert, size: 20, color: Colors.grey),
-                  tooltip: 'Opciones',
-                  onSelected: (value) {
-                    if (value == 'delete') {
-                      _deleteProject(project);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete_outline,
-                            size: 18,
-                            color: Colors.redAccent,
-                          ),
-                          SizedBox(width: 8),
-                          Text('Eliminar del listado'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const Spacer(),
-            // Nombre del proyecto (carpeta madre)
-            Text(
-              project.name,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.3,
-                  ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 6),
-            // Ruta absoluta al archivo .yml
-            Text(
-              project.path,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: Colors.grey[400],
+                ],
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const Spacer(),
+              // Nombre del proyecto (carpeta madre)
+              Text(
+                project.name,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 6),
+              // Ruta absoluta al archivo .yml
+              Text(
+                project.path,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: Colors.grey[400],
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ),
     );
